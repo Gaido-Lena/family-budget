@@ -215,7 +215,7 @@ const sum=a=>a.reduce((s,x)=>s+x,0);
 const COLS=['checks','loans','bills','wishes','income','spend','pays','jobs','carry','xfer'];
 const S={checks:{},loans:{},bills:{},wishes:{},income:{},spend:{},pays:{},jobs:{},carry:{},xfer:{},settings:{savings:46494.21,rate:11.25,ws:80000,wa:30000,hs:50000,ha:50000,ccwOn:true,ccwName:'Кредитка',ccwLimit:50000,cchOn:false,cchName:'Кредитка',cchLimit:0}};
 const ui={tab:'ov',month:curYm,filter:'all',cyc:{w:null,h:null},scope:'m',cats:'p',pending:null,pendVal:'',restVal:{},payEdit:null,payVal:'',ccPartOpen:null,ccPartVal:'',ccPartTo:null};
-let sb=null,canWrite=true,started=false;
+let sb=null,canWrite=true,started=false,starting=false,visBound=false;
 function setSync(t,on){$('#syncTxt').textContent=t;$('#dot').className='dot'+(on?' on':'')}
 const TBL='docs';
 async function put(col,id,data){
@@ -234,12 +234,18 @@ async function del(col,id){
   try{const {error}=await sb.from(TBL).delete().eq('col',col).eq('id',id);if(error)throw error}catch(e){setSync('Не удалось удалить. Проверьте интернет и повторите',false)}
 }
 async function loadAll(){
-  const {data,error}=await sb.from(TBL).select('col,id,data');
-  if(error)throw error;
+  let res=await sb.from(TBL).select('col,id,data');
+  if(res.error&&(res.status===401||/jwt|expired|token/i.test(res.error.message||''))){
+    await sb.auth.refreshSession().catch(()=>{});
+    res=await sb.from(TBL).select('col,id,data');
+  }
+  if(res.error)throw res.error;
+  const data=res.data||[];
   const fresh={};COLS.forEach(c=>fresh[c]={});let st=null;
   data.forEach(r=>{if(r.col==='settings')st=r.data;else if(fresh[r.col])fresh[r.col][r.id]=r.data});
   COLS.forEach(c=>S[c]=fresh[c]);if(st)S.settings={...S.settings,...st};
-  setSync('Общая база: Лена и Арс видят одно и то же',true);render();
+  setSync('Общая база: Лена и Арс видят одно и то же',true);
+  try{render()}catch(err){console.error('Render error:',err)}
 }
 function onChange(p){
   const t=p.eventType;
@@ -248,30 +254,52 @@ function onChange(p){
   render();
 }
 async function startData(){
-  if(started)return;started=true;
-  try{await loadAll()}catch(e){setSync('Нет доступа к базе. Войдите заново',false);started=false;return}
-  sb.channel('docs-live').on('postgres_changes',{event:'*',schema:'public',table:TBL},onChange).subscribe();
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&sb&&started)loadAll().catch(()=>{})});
+  if(started||starting)return;starting=true;
+  try{
+    await loadAll();
+    started=true;
+    sb.channel('docs-live').on('postgres_changes',{event:'*',schema:'public',table:TBL},onChange).subscribe();
+    if(!visBound){visBound=true;document.addEventListener('visibilitychange',()=>{if(!document.hidden&&sb&&started)loadAll().catch(()=>{})})}
+  }catch(e){
+    console.error('Supabase loadAll error:',e);
+    started=false;
+    const msg=(e&&e.message)||'ошибка доступа';
+    if(/jwt|expired|token|401|auth/i.test(msg)){
+      await sb.auth.signOut().catch(()=>{});
+      $('#login').hidden=false;$('#logoutBtn').hidden=true;
+      $('#loginMsg').textContent='Сессия устарела — войдите заново.';
+      setSync('Войдите, чтобы увидеть данные',false);
+    }else{
+      setSync('Нет доступа к базе ('+msg+'). Нажмите «Выйти» и войдите заново',false);
+    }
+  }finally{starting=false}
 }
 async function initStore(){
   const cfg=window.SUPA||{};
   if(!cfg.url||String(cfg.url).startsWith('__')||!window.supabase){setSync('Подключение к базе не настроено',false);return}
-  sb=window.supabase.createClient(cfg.url,cfg.key);
+  const mem=new Map();
+  const safeStore={
+    getItem:k=>{try{return localStorage.getItem(k)}catch{return mem.get(k)??null}},
+    setItem:(k,v)=>{try{localStorage.setItem(k,v)}catch{mem.set(k,v)}},
+    removeItem:k=>{try{localStorage.removeItem(k)}catch{mem.delete(k)}}
+  };
+  sb=window.supabase.createClient(cfg.url,cfg.key,{auth:{storage:safeStore,lock:(name,acquireTimeout,fn)=>fn()}});
   const lg=$('#login');
   $('#loginForm').addEventListener('submit',async e=>{
     e.preventDefault();const m=$('#loginMsg');m.textContent='Вхожу…';
-    const {error}=await sb.auth.signInWithPassword({email:$('#loginEmail').value.trim(),password:$('#loginPass').value});
-    m.textContent=error?'Неверная почта или пароль.':'';
+    const {data,error}=await sb.auth.signInWithPassword({email:$('#loginEmail').value.trim(),password:$('#loginPass').value});
+    if(error){m.textContent='Неверная почта или пароль.';return}
+    m.textContent='';
+    if(data&&data.session){lg.hidden=true;$('#logoutBtn').hidden=false;setTimeout(startData,50)}
   });
-  $('#logoutBtn').addEventListener('click',()=>sb.auth.signOut());
+  $('#logoutBtn').addEventListener('click',async()=>{started=false;if(sb.removeAllChannels)sb.removeAllChannels();await sb.auth.signOut().catch(()=>{})});
   sb.auth.onAuthStateChange((ev,s)=>{
-    // Нельзя обращаться к базе прямо внутри этого обработчика: библиотека держит блокировку входа и запрос зависает.
-    if(s){lg.hidden=true;$('#logoutBtn').hidden=false;setTimeout(startData,0)}
+    if(s){lg.hidden=true;$('#logoutBtn').hidden=false;setTimeout(startData,50)}
     else{lg.hidden=false;$('#logoutBtn').hidden=true;started=false;setSync('Войдите, чтобы увидеть данные',false)}
   });
   const {data:{session}}=await sb.auth.getSession();
   if(!session){lg.hidden=false;setSync('Войдите, чтобы увидеть данные',false)}
-  setTimeout(()=>{if(session&&!started)startData()},1500);
+  else setTimeout(()=>{if(!started)startData()},100);
 }
 
 // ---------- Финансовая логика ----------
@@ -407,7 +435,7 @@ function incParts(k,ym,x){
   return [mk('',null,+S.settings[k+(x==='A'?'a':'s')]||0)];
 }
 // Итоги цикла: факт (оплачено и потрачено) и прогноз (все плановые платежи).
-const cycLbl=id=>{const[y,x]=id.split(':');return (x==='A'?'аванс':'зарплата')+' '+MN[+y.slice(5)-1]+' '+y.slice(0,4)};
+const cycLbl=id=>{if(!id||!String(id).includes(':'))return '';const[y,x]=String(id).split(':');return (x==='A'?'аванс':'зарплата')+' '+(MN[+y.slice(5)-1]||'')+' '+y.slice(0,4)};
 const canNext=(k,id)=>{const l=cycList(k),i=l.findIndex(c=>c.id===id);return i>=0&&i<l.length-1};
 const ccCfg=k=>({on:k==='w'?S.settings.ccwOn!==false:!!S.settings.cchOn,name:(k==='w'?S.settings.ccwName:S.settings.cchName)||'Кредитка',limit:Math.max(0,+(k==='w'?S.settings.ccwLimit:S.settings.cchLimit)||0)});
 const ccDebts=k=>Object.entries(S.carry).filter(([id,d])=>d.who===k&&d.cc&&(+d.sum||0)>0&&!S.checks['debt__'+id]).sort((a,b)=>(a[1].to||'').localeCompare(b[1].to||'')||(a[1].date||'').localeCompare(b[1].date||''));
