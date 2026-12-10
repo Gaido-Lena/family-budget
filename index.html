@@ -214,7 +214,7 @@ const sum=a=>a.reduce((s,x)=>s+x,0);
 // ---------- Состояние и хранилище ----------
 const COLS=['checks','loans','bills','wishes','income','spend','pays','jobs','carry','xfer'];
 const S={checks:{},loans:{},bills:{},wishes:{},income:{},spend:{},pays:{},jobs:{},carry:{},xfer:{},settings:{savings:46494.21,rate:11.25,ws:80000,wa:30000,hs:50000,ha:50000,ccwOn:true,ccwName:'Кредитка',ccwLimit:50000,cchOn:false,cchName:'Кредитка',cchLimit:0}};
-const ui={tab:'ov',month:curYm,filter:'all',wPrio:'all',cyc:{w:null,h:null},scope:'m',cats:'p',pending:null,pendVal:'',pendCc:false,restVal:{},payEdit:null,payVal:'',spendEdit:null,carryPaid:''};
+const ui={tab:'ov',month:curYm,filter:'all',wPrio:'all',cyc:{w:null,h:null},scope:'m',cats:'p',pending:null,pendVal:'',pendCc:false,restVal:{},payEdit:null,payVal:'',spendEdit:null,wishEdit:null,carryPaid:''};
 let sb=null,canWrite=true,started=false,starting=false,visBound=false;
 function setSync(t,on){$('#syncTxt').textContent=t;$('#dot').className='dot'+(on?' on':'')}
 const TBL='docs';
@@ -1073,6 +1073,7 @@ function renderManage(){
   syncInputs();
 }
 function renderWishes(){
+  if(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('.wishEditForm')&&$('#mgWishes').contains(document.activeElement))return;
   const all=Object.entries(S.wishes),plan=all.filter(([,w])=>w.status!=='bought');
   const needAll=sum(plan.map(([id,w])=>Math.max(0,(+w.sum||0)-funded(id)))),setAside=sum(plan.map(([id])=>funded(id)));
   const totalAll=sum(plan.map(([,w])=>+w.sum||0));
@@ -1083,14 +1084,21 @@ function renderWishes(){
   $('#wPrioFilter').innerHTML=PF.map(([k,t])=>`<button type="button" data-prio-filter="${k}" aria-pressed="${ui.wPrio===k}">${t}</button>`).join('');
   const l=all.filter(([,w])=>(ui.filter==='all'||wishKind(w)===ui.filter)&&(ui.wPrio==='all'||String(w.prio||2)===ui.wPrio)).sort((a,b)=>((a[1].status==='bought')-(b[1].status==='bought'))||((a[1].prio||2)-(b[1].prio||2))||((a[1].due||'9').localeCompare(b[1].due||'9'))||((a[1].at||0)-(b[1].at||0)));
   $('#mgWishes').innerHTML=l.map(([id,w])=>{
-    const f=funded(id),bought=w.status==='bought',p=PRIO[w.prio]?w.prio:2;
+    const f=funded(id),bought=w.status==='bought',p=PRIO[w.prio]?w.prio:2,ed=ui.wishEdit===id;
     const pct=w.sum?Math.min(100,f/w.sum*100):0;
     const prioOpts=[1,2,3].map(v=>`<option value="${v}"${p===v?' selected':''}>${PRIO[v]}</option>`).join('');
-    return `<div class="row" style="display:block;${bought?'opacity:.6':''}">
+    return `<div class="row" style="display:block;${bought&&!ed?'opacity:.6':''}">
       <div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline"><div><b>${esc(w.name)}</b> <span class="chip ${PRIO_CLS[p]}" style="font-size:11px;vertical-align:1px">${PRIO[p]}</span></div><span class="num" style="font-weight:500">${fmt(w.sum)}</span></div>
-      ${(w.due||w.big)?`<div class="small mute">${w.due?'к '+w.due.split('-').reverse().join('.'):''}${w.due&&w.big?' · ':''}${w.big?'крупная цель':''}</div>`:''}
+      ${ed?`<form class="add wishEditForm" data-id="${id}" style="margin:8px 0 4px">
+        <label class="f full">Что нужно<input type="text" class="weName" value="${esc(w.name||'')}" required maxlength="60"></label>
+        <label class="f">Стоимость, ₽<input type="number" class="weSum" min="1" step="any" value="${+w.sum||0}" required></label>
+        <label class="f">Срочность<select class="wePrio">${prioOpts}</select></label>
+        <label class="f">К какой дате<input type="date" class="weDue" value="${esc(w.due||'')}"></label>
+        <label class="f">Крупная цель<select class="weBig"><option value=""${!w.big?' selected':''}>Нет</option><option value="1"${w.big?' selected':''}>Да</option></select></label>
+        <button class="btn pri" type="submit">Сохранить</button><button class="btn ghost" type="button" data-wish-cancel="1">Отмена</button>
+      </form>`:`${(w.due||w.big)?`<div class="small mute">${w.due?'к '+w.due.split('-').reverse().join('.'):''}${w.due&&w.big?' · ':''}${w.big?'крупная цель':''}</div>`:''}
       ${!bought?`<div class="small" style="margin-top:6px"><span class="chip ${f>=w.sum?'ok':f>0?'warn':'mute'}">Отложено ${fmt(f)} из ${fmt(w.sum)}</span></div><div class="meter${f>=w.sum?'':f>0?' warn':''}" role="img" aria-label="Отложено ${Math.round(pct)}%"><i style="width:${pct}%"></i></div><form class="wsf" data-id="${id}" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input type="number" class="wAmt" step="any" placeholder="Сколько отложили, ₽" style="width:160px" required${dis()}><select class="wFrom" aria-label="Списать с карты" style="max-width:190px"><option value="">Не списывать с остатка</option><option value="w">Списать с карты Лены</option><option value="h">Списать с карты Арса</option></select><button class="btn" type="submit"${dis()}>Отложить</button>${(+w.saved||0)>0?`<button class="btn ghost" type="button" data-wish-reset="${id}"${dis()}>Сбросить</button>`:''}</form>`:''}
-      <div class="actions">${bought?`<span class="chip mute">Куплено</span><button class="btn ghost" data-wish-back="${id}"${dis()}>Вернуть</button>`:`<select data-wish-prio="${id}" aria-label="Срочность" style="padding:6px 10px;font-size:13.5px"${dis()}>${prioOpts}</select><button class="btn" data-wish-buy="${id}"${dis()}>Куплено</button>`}<button class="btn ghost" data-del-wish="${id}"${dis()}>Убрать</button></div></div>`}).join('')||'<div class="empty">Здесь пусто. Внесите то, что скоро понадобится: наполнитель, порошок, годовой интернет.</div>';
+      <div class="actions">${bought?`<span class="chip mute">Куплено</span><button class="btn ghost" data-wish-back="${id}"${dis()}>Вернуть</button>`:`<select data-wish-prio="${id}" aria-label="Срочность" style="padding:6px 10px;font-size:13.5px"${dis()}>${prioOpts}</select><button class="btn" data-wish-buy="${id}"${dis()}>Куплено</button>`}<button class="btn ghost" data-ed-wish="${id}"${dis()}>Изменить</button><button class="btn ghost" data-del-wish="${id}"${dis()}>Убрать</button></div>`}</div>`}).join('')||'<div class="empty">Здесь пусто. Внесите то, что скоро понадобится: наполнитель, порошок, годовой интернет.</div>';
 }
 
 // ---------- Отрисовка и события ----------
@@ -1247,10 +1255,12 @@ document.addEventListener('click',e=>{
     const k1=d.billUncc,o=S.checks[k1];if(!o)return;
     put('checks',k1,{ym:d.ym||o.ym||k1.slice(0,7),key:k1,at:Date.now(),...(o.amount!=null?{amount:o.amount}:{})});
   }
+  else if(d.edWish){ui.wishEdit=d.edWish;renderWishes();const inp=document.querySelector('#mgWishes .wishEditForm .weName');if(inp){inp.focus();inp.select()}}
+  else if(d.wishCancel){ui.wishEdit=null;renderWishes()}
   else if(d.wishBuy){const w=cl(S.wishes[d.wishBuy]);w.status='bought';put('wishes',d.wishBuy,w)}
   else if(d.wishReset){const w=cl(S.wishes[d.wishReset]);w.saved=0;put('wishes',d.wishReset,w)}
   else if(d.wishBack){const w=cl(S.wishes[d.wishBack]);w.status='plan';put('wishes',d.wishBack,w)}
-  else if(d.delWish){if(!arm(t))return;del('wishes',d.delWish)}
+  else if(d.delWish){if(!arm(t))return;if(ui.wishEdit===d.delWish)ui.wishEdit=null;del('wishes',d.delWish)}
 });
 
 document.addEventListener('change',e=>{
@@ -1278,7 +1288,7 @@ document.addEventListener('change',e=>{
 });
 
 document.addEventListener('input',e=>{if(e.target.id==='pendIn')ui.pendVal=e.target.value;if(e.target.id==='payIn')ui.payVal=e.target.value;if(e.target.id==='restIn'){const ri=restInfo(e.target.closest('section').id.replace('tab-',''));if(ri)ui.restVal[ri.id]=e.target.value}if(e.target.id==='carryPaid'){ui.carryPaid=e.target.value;const r=e.target.closest('.pend').querySelector('#carryRem');if(r)r.textContent=fmt(Math.max(0,Math.round(((+e.target.dataset.orig||0)-Math.max(0,+e.target.value||0))*100)/100))}});
-document.addEventListener('keydown',e=>{if(e.target.id==='pendIn'){if(e.key==='Enter'){e.preventDefault();const b=e.target.closest('.pend').querySelector('[data-pend-ok]');if(b)b.click()}else if(e.key==='Escape'){const b=e.target.closest('.pend').querySelector('[data-pend-cancel]');if(b)b.click()}}else if(e.target.id==='carryPaid'){if(e.key==='Enter'){e.preventDefault();const b=e.target.closest('.pend').querySelector('[data-carry-ok]');if(b)b.click()}else if(e.key==='Escape'){const b=e.target.closest('.pend').querySelector('[data-carry-cancel]');if(b)b.click()}}else if(e.key==='Escape'&&e.target.closest&&e.target.closest('.spendEditForm')){ui.spendEdit=null;render()}});
+document.addEventListener('keydown',e=>{if(e.target.id==='pendIn'){if(e.key==='Enter'){e.preventDefault();const b=e.target.closest('.pend').querySelector('[data-pend-ok]');if(b)b.click()}else if(e.key==='Escape'){const b=e.target.closest('.pend').querySelector('[data-pend-cancel]');if(b)b.click()}}else if(e.target.id==='carryPaid'){if(e.key==='Enter'){e.preventDefault();const b=e.target.closest('.pend').querySelector('[data-carry-ok]');if(b)b.click()}else if(e.key==='Escape'){const b=e.target.closest('.pend').querySelector('[data-carry-cancel]');if(b)b.click()}}else if(e.key==='Escape'&&e.target.closest&&e.target.closest('.spendEditForm')){ui.spendEdit=null;render()}else if(e.key==='Escape'&&e.target.closest&&e.target.closest('.wishEditForm')){ui.wishEdit=null;renderWishes()}});
 document.addEventListener('submit',e=>{
   const f=e.target;e.preventDefault();if(!canWrite)return;
   if(f.classList.contains('incForm')){
@@ -1340,6 +1350,12 @@ document.addEventListener('submit',e=>{
   }else if(f.id==='wishForm'){
     const name=$('#wfName').value.trim(),s=+$('#wfSum').value;if(!name||!(s>0))return;
     put('wishes',newId(),{name,sum:s,prio:+$('#wfPrio').value,due:$('#wfDue').value,big:!!$('#wfBig').value,status:'plan',at:Date.now()});f.reset();
+  }else if(f.classList.contains('wishEditForm')){
+    const id=f.dataset.id,old=S.wishes[id];if(!old)return;
+    const name=f.querySelector('.weName').value.trim(),s=+f.querySelector('.weSum').value;if(!name||!(s>0))return;
+    const next=cl(old);
+    next.name=name;next.sum=s;next.prio=+f.querySelector('.wePrio').value||2;next.due=f.querySelector('.weDue').value;next.big=!!f.querySelector('.weBig').value;
+    ui.wishEdit=null;put('wishes',id,next);
   }
 });
 
