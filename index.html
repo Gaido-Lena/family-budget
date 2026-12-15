@@ -832,7 +832,7 @@ function renderPerson(k){
         const orig=effSum(i),pv=Math.max(0,+ui.carryPaid||0),rem=Math.max(0,Math.round((orig-pv)*100)/100);
         h+=`<div class="pend" style="padding-top:0"><span>Оплачено сейчас, ₽</span><input type="number" id="carryPaid" min="0" max="${orig}" step="any" value="${esc(ui.carryPaid)}" placeholder="0 (всё)" data-orig="${orig}"><span>Остаток <b id="carryRem" class="num">${fmt(rem)}</b> →</span><select id="carryTo">${opts.map(c=>`<option value="${c.id}"${c.id===ui.carryTo?' selected':''}>${esc(cycLbl(c.id))} · ${ruShort(c.pay)}</option>`).join('')}</select><button class="btn pri" data-carry-ok="${ck0}">Перенести</button><button class="btn ghost" data-carry-cancel="1">Отмена</button></div>`}
       else{
-        h+=`<div class="pend" style="padding-top:0">${canNext(k,cid0)?`<button class="btn ghost" data-carry-open="${ck0}"${dis()}>Не хватило денег: перенести / частично</button>`:''}${ccCfg(k).on?`<button class="btn ghost" data-bill-cc="${k}|${i.key}" data-ym="${i.debt?ym:i.key.slice(0,7)}"${dis()}>С кредитки</button>`:''}<button class="btn ghost" data-pend-edit="${k}|${i.key}"${dis()}>Уточнить сумму</button></div>`;
+        h+=`<div class="pend" style="padding-top:0">${canNext(k,cid0)?`<button class="btn ghost" data-carry-open="${ck0}"${dis()}>Не хватило денег: перенести / частично</button>`:''}${ccCfg(k).on?`<button class="btn ghost" data-bill-cc="${k}|${i.key}" data-ym="${i.debt?ym:i.key.slice(0,7)}"${dis()}>С кредитки</button>`:''}<button class="btn ghost" data-pend-edit="${k}|${i.key}"${dis()}>Уточнить сумму</button>${i.debt?`<button class="btn ghost" data-del-debt="${i.carryId}"${dis()}>Убрать долг</button>`:''}</div>`;
       }
     }
     if(on&&ck.partial&&ui.pending!==i.key){
@@ -1276,6 +1276,17 @@ document.addEventListener('click',e=>{
     const id=d.uncarry,o=S.carry[id];
     if(o&&o.parentKey){del('checks',o.parentKey);if(o.parentKey.startsWith('debt__')){const id0=o.parentKey.slice(6);if(S.checks[id0]&&S.checks[id0].debt)del('checks',id0)}}
     else if(S.checks[id]&&S.checks[id].partial){del('checks',id)}
+    del('carry',id);
+  }
+  else if(d.delDebt){
+    if(!arm(t,'Точно убрать?'))return;
+    const id=d.delDebt,o=S.carry[id];
+    if(o&&o.parentKey){
+      const pc=S.checks[o.parentKey];
+      if(pc&&pc.carryChild===id){const next=cl(pc);delete next.carryChild;delete next.partial;delete next.rem;put('checks',o.parentKey,next)}
+    }else if(S.checks[id]&&S.checks[id].partial){
+      const next=cl(S.checks[id]);delete next.carryId;delete next.partial;delete next.rem;put('checks',id,next);
+    }
     del('carry',id);
   }
   else if(d.restOk){const ri=restInfo(d.restOk);if(!ri)return;const v=Math.round((+ui.restVal[ri.id])*100)/100;if(!(v>=0)||ui.restVal[ri.id]==='')return;
