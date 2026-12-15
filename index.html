@@ -952,8 +952,7 @@ function buildManage(){
   <div class="panel">
     <h2>Ситуационные платежи</h2>
     <p class="hint" style="margin:0 0 10px">Разовые запланированные платежи на конкретный период — появятся в обязательных платежах выбранного цикла.</p>
-    <div id="mgOnceBills"></div>
-    <details class="m" id="onceDet"><summary><span id="onceFormT">Добавить ситуационный платёж</span></summary><div class="body">
+    <details class="m" id="onceDet" style="margin-bottom:14px"><summary><span id="onceFormT">Добавить ситуационный платёж</span></summary><div class="body">
       <form class="add" id="onceForm">
         <input type="hidden" id="ofId">
         <label class="f full">Название<input type="text" id="ofName" required maxlength="60" placeholder="Например, ОСАГО или налог"></label>
@@ -965,6 +964,8 @@ function buildManage(){
         <button class="btn ghost" type="button" id="ofCancel">Очистить форму</button>
       </form>
     </div></details>
+    <div id="mgOnceBills"></div>
+    <div id="mgOnceArch"></div>
   </div>
   <div class="panel">
     <h2>Выплаты</h2>
@@ -1097,13 +1098,25 @@ function renderManage(){
     const l=Object.entries(S.bills).filter(([,b])=>!b.cyc&&!!b.limit&&b.who===k).sort((a,b)=>(a[1].per>b[1].per?1:-1)||(b[1].sum-a[1].sum));
     return `<div class="lc lc-${k}"><div class="per" style="margin-top:0">${CARD[k]}</div>`+(l.map(([id,b])=>`<div class="row" style="display:block"><div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline"><b>${esc(b.name)}</b><span class="num" style="font-weight:500">${fmt(b.sum)}</span></div><div class="small mute">${PERL[b.per]||''} · категория «${esc(b.cat||'Прочее')}»${b.start&&b.start>START?', с '+monthName(b.start):''}${b.end?', до '+monthName(b.end):''}${(b.pause||[]).length?', пауза: '+b.pause.join(', '):''}</div><div class="actions"><button class="btn" data-ed-lim="${id}">Изменить</button><button class="btn ghost" data-del-bill="${id}"${dis()}>Убрать</button></div></div>`).join('')||'<div class="empty">Лимитов нет.</div>')+'</div>'}).join('');
   // ситуационные платежи
+  {const onceRow=(k,[id,b],paid)=>{
+    const [cy,cx]=String(b.cyc).split(':'),c=cyc(k,cy,cx);
+    return `<div class="row" style="display:block"><div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline"><b>${esc(b.name)}${paid?' <span class="chip ok" style="font-size:11px">оплачено</span>':''}</b><span class="num" style="font-weight:500">${fmt(b.sum)}</span></div><div class="small mute">${esc(cycLbl(b.cyc))} (${ruShort(c.start)} – ${ruShort(c.end)})${b.cat?' · '+esc(b.cat):''}</div><div class="actions"><button class="btn" data-ed-once="${id}">Изменить</button><button class="btn ghost" data-del-bill="${id}"${dis()}>Убрать</button></div></div>`;
+  };
+  const isOncePaid=([id,b])=>!!S.checks[String(b.cyc).split(':')[0]+'__'+id];
   $('#mgOnceBills').className='lcs';
   $('#mgOnceBills').innerHTML=['w','h'].map(k=>{
-    const l=Object.entries(S.bills).filter(([,b])=>!!b.cyc&&b.who===k).sort((a,b)=>a[1].cyc.localeCompare(b[1].cyc)||(b[1].sum-a[1].sum));
-    return `<div class="lc lc-${k}"><div class="per" style="margin-top:0">${CARD[k]}</div>`+(l.map(([id,b])=>{
-      const [cy,cx]=String(b.cyc).split(':'),c=cyc(k,cy,cx),ckKey=cy+'__'+id,paid=!!S.checks[ckKey];
-      return `<div class="row" style="display:block"><div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline"><b>${esc(b.name)}${paid?' <span class="chip ok" style="font-size:11px">оплачено</span>':''}</b><span class="num" style="font-weight:500">${fmt(b.sum)}</span></div><div class="small mute">${esc(cycLbl(b.cyc))} (${ruShort(c.start)} – ${ruShort(c.end)})${b.cat?' · '+esc(b.cat):''}</div><div class="actions"><button class="btn" data-ed-once="${id}">Изменить</button><button class="btn ghost" data-del-bill="${id}"${dis()}>Убрать</button></div></div>`;
-    }).join('')||'<div class="empty">Ситуационных платежей нет.</div>')+'</div>'}).join('');
+    const l=Object.entries(S.bills).filter(e=>!!e[1].cyc&&e[1].who===k&&!isOncePaid(e)).sort((a,b)=>a[1].cyc.localeCompare(b[1].cyc)||(b[1].sum-a[1].sum));
+    return `<div class="lc lc-${k}"><div class="per" style="margin-top:0">${CARD[k]}</div>`+(l.map(e=>onceRow(k,e,false)).join('')||'<div class="empty">Предстоящих платежей нет.</div>')+'</div>'}).join('');
+  const archBox=$('#mgOnceArch'),archOpen=!!archBox.querySelector('details[data-once-arch][open]');
+  const archEntries=Object.entries(S.bills).filter(e=>!!e[1].cyc&&isOncePaid(e));
+  if(archEntries.length){
+    const archSum=sum(archEntries.map(([,b])=>+b.sum||0));
+    const archCards=['w','h'].map(k=>{
+      const l=archEntries.filter(([,b])=>b.who===k).sort((a,b)=>b[1].cyc.localeCompare(a[1].cyc)||(b[1].sum-a[1].sum));
+      return l.length?`<div class="lc lc-${k}"><div class="per" style="margin-top:0">${CARD[k]}</div>${l.map(e=>onceRow(k,e,true)).join('')}</div>`:'';
+    }).join('');
+    archBox.innerHTML=`<details class="m arch" data-once-arch style="margin-top:14px"${archOpen?' open':''}><summary><span style="margin-right:auto">Оплаченные платежи (${archEntries.length})</span><span class="num mute">${fmt(archSum)}</span></summary><div class="body lcs" style="padding:10px 0 0">${archCards}</div></details>`;
+  }else archBox.innerHTML='';}
   renderWishes();
   syncInputs();
 }
