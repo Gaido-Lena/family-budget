@@ -748,8 +748,8 @@ function fillTargets(root){
   if([...sel.options].some(o=>o.value===prev))sel.value=prev;
 }
 function renderPerson(k){
-  const root=$('#tab-'+k);
-  if(document.activeElement&&(document.activeElement.id==='pendIn'||document.activeElement.id==='payIn'||document.activeElement.id==='restIn'||document.activeElement.id==='carryPaid'||document.activeElement.closest('.spendEditForm'))&&root.contains(document.activeElement))return;
+  const root=$('#tab-'+k),ae=document.activeElement;
+  if(ae&&root.contains(ae)&&((ui.pending&&ae.id==='pendIn')||(ui.payEdit&&ae.id==='payIn')||(ui.carryOpen&&ae.id==='carryPaid')||(ui.spendEdit&&ae.closest&&ae.closest('.spendEditForm'))||ae.id==='restIn'))return;
   if(!ui.cyc[k])ui.cyc[k]=curCycle(k).id;
   const [ym,x]=ui.cyc[k].split(':'),st=cycStats(k,ym,x),c=st.c,now=c.start<=todayIso&&todayIso<=c.end;
   root.querySelector('.cycSel').value=ui.cyc[k];
@@ -1121,7 +1121,8 @@ function renderManage(){
   syncInputs();
 }
 function renderWishes(){
-  if(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('.wishEditForm')&&$('#mgWishes').contains(document.activeElement))return;
+  const ae=document.activeElement;
+  if(ui.wishEdit&&ae&&ae.closest&&ae.closest('.wishEditForm')&&$('#mgWishes').contains(ae))return;
   const all=Object.entries(S.wishes),plan=all.filter(([,w])=>w.status!=='bought');
   const needAll=sum(plan.map(([id,w])=>Math.max(0,(+w.sum||0)-funded(id)))),setAside=sum(plan.map(([id])=>funded(id)));
   const totalAll=sum(plan.map(([,w])=>+w.sum||0));
