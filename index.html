@@ -713,15 +713,15 @@ function buildPerson(k){
   </div>
   <div class="panel">
     <h2>Переводы между картами</h2>
-    <p class="hint" style="margin:0 0 6px">Не считаются ни доходом, ни расходом семьи: деньги просто переходят с одной карты на другую.</p>
-    <div class="pXfer"></div>
-    <form class="add xferForm" data-who="${k}">
+    <p class="hint" style="margin:0 0 10px">Не считаются ни доходом, ни расходом семьи: деньги просто переходят с одной карты на другую.</p>
+    <form class="add xferForm" data-who="${k}" style="margin:0 0 12px">
       <label class="f">Дата<input type="date" class="xDate" required></label>
       <label class="f">Куда<select class="xDir"><option value="out">С этой карты на карту ${k==='w'?'Арса':'Лены'}</option><option value="in">С карты ${k==='w'?'Арса':'Лены'} на эту</option><option value="ccw_to_h">С кредитки на карту Арса</option><option value="h_to_ccw">С карты Арса на кредитку</option><option value="w_to_ccw">С карты Лены на кредитку</option><option value="ccw_to_w">С кредитки на карту Лены</option></select></label>
       <label class="f">Сумма, ₽<input type="number" class="xSum" min="1" step="any" required></label>
       <label class="f">Комментарий<input type="text" class="xName" placeholder="На продукты" maxlength="60"></label>
       <button class="btn pri full" type="submit"${dis()}>Добавить перевод</button>
     </form>
+    <div class="pXfer"></div>
   </div>
   <div class="panel"><div class="h2row"><h2>Обязательные платежи цикла</h2><span class="num pBillsSum" style="font:600 18px/1.1 var(--f-disp)"></span></div><div class="pBills"></div></div>
   <div class="panel">
@@ -851,16 +851,23 @@ function renderPerson(k){
   root.querySelector('.pBills').innerHTML=st.items.length?st.items.map(row).join('')+`<div class="row" style="border-top:2px solid var(--line)"><b>Проведено за цикл</b><b class="num">${fmt(billsPaid)}</b></div>`:'<div class="empty">В этом цикле платежей нет.</div>';
   if(st.moved.length)root.querySelector('.pBills').innerHTML+='<div class="per">Перенесено в следующий период (долг)</div>'+st.moved.map(i=>`<div class="row"><span class="mute">${esc(i.name)} <span class="small">→ ${esc(cycLbl(i.to))}</span></span><span class="num mute">${fmt(i.movedSum!=null?i.movedSum:i.sum)} <button class="btn ghost" data-uncarry="${i.carryId}"${dis()}>Вернуть</button></span></div>`).join('');
   // переводы и прочие расходы
-  root.querySelector('.pXfer').innerHTML=st.xs.sort((a,b)=>(b[1].date||'').localeCompare(a[1].date||'')).map(([id,t])=>{
-    let lbl='',amt='';
-    if(t.from==='cc:w'&&t.to==='h'){lbl='С кредитки на карту Арса';amt=k==='h'?'+'+fmt(t.sum):fmt(t.sum)}
-    else if(t.from==='h'&&t.to==='cc:w'){lbl='С карты Арса на кредитку';amt=k==='h'?'−'+fmt(t.sum):fmt(t.sum)}
-    else if(t.from==='w'&&t.to==='cc:w'){lbl='С карты Лены на кредитку';amt=k==='w'?'−'+fmt(t.sum):fmt(t.sum)}
-    else if(t.from==='cc:w'&&t.to==='w'){lbl='С кредитки на карту Лены';amt=k==='w'?'+'+fmt(t.sum):fmt(t.sum)}
-    else{const out=t.from===k,oth=out?t.to:t.from;lbl=`${out?'На карту':'С карты'} ${oth==='w'?'Лены':'Арса'}`;amt=(out?'−':'+')+fmt(t.sum)}
-    const fromCc=String(t.from||'').startsWith('cc:');
-    return `<div class="row"><span>${lbl} ${fromCc?'<span class="chip bad" style="font-size:11px">в долг с кредитки</span> ':''}<span class="mute small">${esc(t.note?t.note+' · ':'')}${ruDate(t.date)}</span></span><span class="num">${amt} <button class="btn ghost" data-del-xfer="${id}"${dis()}>Убрать</button></span></div>`;
-  }).join('')||'<div class="empty">Переводов в этом цикле нет.</div>';
+  {const xferBox=root.querySelector('.pXfer'),xferOpen=!!xferBox.querySelector('details[data-xfer-acc][open]');
+   if(st.xs.length){
+     const net=Math.round((st.xin-st.xout)*100)/100,totX=sum(st.xs.map(([,t])=>+t.sum||0));
+     const netTxt=net!==0?(net>0?'+':'−')+fmt(Math.abs(net)):fmt(totX);
+     const netCol=net>0?'var(--ok)':net<0?'var(--bad)':'var(--mute)';
+     const rowsHtml=st.xs.sort((a,b)=>(b[1].date||'').localeCompare(a[1].date||'')).map(([id,t])=>{
+       let lbl='',amt='';
+       if(t.from==='cc:w'&&t.to==='h'){lbl='С кредитки на карту Арса';amt=k==='h'?'+'+fmt(t.sum):fmt(t.sum)}
+       else if(t.from==='h'&&t.to==='cc:w'){lbl='С карты Арса на кредитку';amt=k==='h'?'−'+fmt(t.sum):fmt(t.sum)}
+       else if(t.from==='w'&&t.to==='cc:w'){lbl='С карты Лены на кредитку';amt=k==='w'?'−'+fmt(t.sum):fmt(t.sum)}
+       else if(t.from==='cc:w'&&t.to==='w'){lbl='С кредитки на карту Лены';amt=k==='w'?'+'+fmt(t.sum):fmt(t.sum)}
+       else{const out=t.from===k,oth=out?t.to:t.from;lbl=`${out?'На карту':'С карты'} ${oth==='w'?'Лены':'Арса'}`;amt=(out?'−':'+')+fmt(t.sum)}
+       const fromCc=String(t.from||'').startsWith('cc:');
+       return `<div class="row"><span>${lbl} ${fromCc?'<span class="chip bad" style="font-size:11px">в долг с кредитки</span> ':''}<span class="mute small">${esc(t.note?t.note+' · ':'')}${ruDate(t.date)}</span></span><span class="num">${amt} <button class="btn ghost" data-del-xfer="${id}"${dis()}>Убрать</button></span></div>`;
+     }).join('');
+     xferBox.innerHTML=`<details class="m arch" data-xfer-acc${xferOpen?' open':''}><summary><span style="margin-right:auto">Переводы за цикл (${st.xs.length})</span><span class="num" style="color:${netCol}">${netTxt}</span></summary><div class="body" style="padding:8px 0 0">${rowsHtml}</div></details>`;
+   }else xferBox.innerHTML='<div class="empty">Переводов в этом цикле нет.</div>';}
   root.querySelector('.pLimits').innerHTML=st.limItems.map(i=>{
     const left=i.sum-i.spent,over=left<0,p=i.sum?Math.min(100,i.spent/i.sum*100):0,cls=over?' bad':p>85?' warn':'';
     return `<div class="lim${cls}"><div class="lh"><b>${esc(i.name)} · лимит</b><span class="num"><b>${fmt(i.spent)}</b> <span class="mute">из ${fmt(i.sum)}</span></span></div><div class="meter${cls}" role="img" aria-label="Потрачено ${Math.round(p)}% лимита"><i style="width:${p}%"></i></div><div class="small" style="color:${over?'var(--bad)':p>85?'var(--warn)':'var(--ok)'}"><b>${over?`Превышение ${fmt(-left)}`:`Осталось ${fmt(left)}`}</b> <span class="mute">· чеки с категорией «${esc(i.cat)}»</span></div></div>`;
