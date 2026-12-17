@@ -848,8 +848,13 @@ function renderPerson(k){
   };
   const billsPaid=Math.round((st.paid+st.ccPaid)*100)/100;
   root.querySelector('.pBillsSum').innerHTML=billsPaid>0?(st.ccPaid>0?`<span class="small mute" style="font:400 13px var(--f-body)">с карты ${fmt(st.paid)} · с кредитки ${fmt(st.ccPaid)} · </span>`:'')+fmt(billsPaid):'0 ₽';
-  root.querySelector('.pBills').innerHTML=st.items.length?st.items.map(row).join('')+`<div class="row" style="border-top:2px solid var(--line)"><b>Проведено за цикл</b><b class="num">${fmt(billsPaid)}</b></div>`:'<div class="empty">В этом цикле платежей нет.</div>';
-  if(st.moved.length)root.querySelector('.pBills').innerHTML+='<div class="per">Перенесено в следующий период (долг)</div>'+st.moved.map(i=>`<div class="row"><span class="mute">${esc(i.name)} <span class="small">→ ${esc(cycLbl(i.to))}</span></span><span class="num mute">${fmt(i.movedSum!=null?i.movedSum:i.sum)} <button class="btn ghost" data-uncarry="${i.carryId}"${dis()}>Вернуть</button></span></div>`).join('');
+  {const billsBox=root.querySelector('.pBills'),cidAcc=ui.cyc[k],allDone=st.items.length>0&&st.missed.length===0;
+   const billsHtml=st.items.length?st.items.map(row).join('')+`<div class="row" style="border-top:2px solid var(--line)"><b>Проведено за цикл</b><b class="num">${fmt(billsPaid)}</b></div>`:'<div class="empty">В этом цикле платежей нет.</div>';
+   if(allDone){
+     const wasOpen=!!billsBox.querySelector(`details[data-bills-acc="${cidAcc}"][open]`)||(ui.pending&&st.items.some(i=>i.key===ui.pending));
+     billsBox.innerHTML=`<details class="m arch" data-bills-acc="${cidAcc}"${wasOpen?' open':''}><summary><span style="margin-right:auto"><span class="chip ok" style="font-size:11px;margin-right:8px">все оплачены</span>Платежи цикла (${st.items.length})</span><span class="num mute">${fmt(billsPaid)}</span></summary><div class="body" style="padding:8px 0 0">${billsHtml}</div></details>`;
+   }else billsBox.innerHTML=billsHtml;
+   if(st.moved.length)billsBox.innerHTML+='<div class="per">Перенесено в следующий период (долг)</div>'+st.moved.map(i=>`<div class="row"><span class="mute">${esc(i.name)} <span class="small">→ ${esc(cycLbl(i.to))}</span></span><span class="num mute">${fmt(i.movedSum!=null?i.movedSum:i.sum)} <button class="btn ghost" data-uncarry="${i.carryId}"${dis()}>Вернуть</button></span></div>`).join('');}
   // переводы и прочие расходы
   {const xferBox=root.querySelector('.pXfer'),xferOpen=!!xferBox.querySelector('details[data-xfer-acc][open]');
    if(st.xs.length){
